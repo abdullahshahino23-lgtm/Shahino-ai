@@ -107,12 +107,12 @@ export async function reviewPayment(paymentId: string, approve: boolean, rejectR
     if (!pay.exists()) throw new Error('الدفعة غير موجودة.');
     const p = pay.data() as Payment;
     if (p.status !== 'PENDING') throw new Error('تمت مراجعة هذه الدفعة من قبل.');
-    tx.update(payRef, { status: approve ? 'APPROVED' : 'REJECTED', rejectReason: rejectReason || '', reviewedAt: serverTimestamp(), updatedAt: serverTimestamp() });
-    if (!approve) return;
     const planSnap = await tx.get(doc(db, 'plans', p.planId));
     const durationDays = planSnap.exists() ? Number((planSnap.data() as Plan).durationDays || 30) : 30;
     const restRef = doc(db, 'restaurants', p.restaurantId);
     const rest = await tx.get(restRef);
+    tx.update(payRef, { status: approve ? 'APPROVED' : 'REJECTED', rejectReason: rejectReason || '', reviewedAt: serverTimestamp(), updatedAt: serverTimestamp() });
+    if (!approve) return;
     const now = Date.now();
     const currentEnd = rest.exists() && (rest.data() as Restaurant).subscriptionEndAt ? (rest.data() as Restaurant).subscriptionEndAt!.toMillis() : 0;
     const endAt = Timestamp.fromMillis(Math.max(now, currentEnd) + durationDays * 86400000);

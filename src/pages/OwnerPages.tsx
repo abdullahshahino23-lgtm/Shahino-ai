@@ -57,7 +57,7 @@ export function OwnerPayments() {
   const name = (id: string) => rests.data?.find(r => r.id === id)?.nameAr ?? id;
   return <Page title="المدفوعات"><Field label="سبب الرفض عند الرفض"><input value={reason} onChange={e => setReason(e.target.value)} /></Field>
     {(data ?? []).length === 0 ? <Empty text="لا توجد مدفوعات." /> : <div className="list">{data!.map(p => <Card key={p.id}><h3>{name(p.restaurantId)} — {p.amount}</h3><p>{p.method} · {p.status} · {api.tsToDate(p.createdAt)}</p><a href={p.receiptUrl} target="_blank" rel="noreferrer">عرض الإيصال</a>
-      {p.status === 'PENDING' && <div className="row"><button className="btn gold" onClick={async () => { await api.reviewPayment(p.id, true); await reload(); }}>قبول وتفعيل</button><button className="btn danger" onClick={async () => { await api.reviewPayment(p.id, false, reason); await reload(); }}>رفض</button></div>}</Card>)}</div>}</Page>;
+      {p.status === 'PENDING' && <div className="row"><button className="btn gold" onClick={async () => { try { await api.reviewPayment(p.id, true); } catch (e) { alert(e instanceof Error ? e.message : 'تعذر اعتماد الدفعة.'); } await reload(); }}>قبول وتفعيل</button><button className="btn danger" onClick={async () => { try { await api.reviewPayment(p.id, false, reason); } catch (e) { alert(e instanceof Error ? e.message : 'تعذر رفض الدفعة.'); } await reload(); }}>رفض</button></div>}</Card>)}</div>}</Page>;
 }
 export function OwnerUsers() {
   const { data, reload } = useAsync(() => api.listUsers()); const rests = useAsync(() => api.listRestaurants()); const [form, setForm] = useState<Record<string, string>>({ role: 'EMPLOYEE' });
