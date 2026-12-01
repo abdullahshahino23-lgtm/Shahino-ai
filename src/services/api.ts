@@ -151,7 +151,8 @@ export async function createOrder(payload: Record<string, unknown>) {
   const deliveryFee = fulfillment === 'delivery' ? Number(rest.deliveryFee || 0) : 0;
   const total = Math.round((subtotal + deliveryFee) * 100) / 100;
   const orderNumber = 'M' + Date.now().toString().slice(-8);
-  const ref = await addDoc(collection(db, 'orders'), { orderNumber, restaurantId: rid, items, subtotal: Math.round(subtotal * 100) / 100, deliveryFee, total, status: 'NEW', customer: payload.customer, fulfillment, paymentMethod: payload.paymentMethod, createdAt: serverTimestamp(), updatedAt: serverTimestamp() });
+  const cust = payload.customer as Record<string, string>;
+  const ref = await addDoc(collection(db, 'orders'), { orderNumber, restaurantId: rid, items, subtotal: Math.round(subtotal * 100) / 100, deliveryFee, total, status: 'NEW', customer: { name: cust.name || '', phone: cust.phone || '', address: cust.address || '', notes: cust.notes || '' }, fulfillment, paymentMethod: payload.paymentMethod, createdAt: serverTimestamp(), updatedAt: serverTimestamp() });
   const lines = items.map(i => `• ${i.nameAr}${i.sizeName ? ' (' + i.sizeName + ')' : ''} × ${i.quantity} = ${i.lineTotal}`).join('\n');
   const c = payload.customer as Record<string, string>;
   const text = `طلب جديد ${orderNumber}\n${lines}\nالمجموع: ${total} ${rest.currency}\nالاسم: ${c.name}\nالهاتف: ${c.phone}${fulfillment === 'delivery' ? '\nالعنوان: ' + (c.address || '') : '\nاستلام من المطعم'}`;
