@@ -21,20 +21,29 @@ service cloud.firestore {
     function restaurantActive(rid) {
       return get(/databases/$(database)/documents/restaurants/$(rid)).data.status == 'active';
     }
-    function validImageMeta() { return true; }
+    function restaurantOrderable(rid) {
+      let r = get(/databases/$(database)/documents/restaurants/$(rid)).data;
+      return r.status == 'active' && r.subscriptionStatus == 'ACTIVE';
+    }
 
     match /platformAdmins/{id} { allow read: if isOwner(); allow write: if false; }
     match /users/{id} {
       allow read: if isOwner() || (signedIn() && uid() == id) ||
         (hasUser() && userDoc().role == 'RESTAURANT_ADMIN' && resource.data.restaurantId == userDoc().restaurantId);
-      allow write: if false;
+      allow create: if isOwner() ||
+        (isAdmin(request.resource.data.restaurantId) && request.resource.data.role == 'EMPLOYEE');
+      allow update: if isOwner() ||
+        (isAdmin(resource.data.restaurantId) && resource.data.role == 'EMPLOYEE' &&
+         request.resource.data.diff(resource.data).affectedKeys().hasOnly(['disabled','permissions','displayName','updatedAt']));
+      allow delete: if isOwner();
       match /fcmTokens/{token} {
         allow read, write: if signedIn() && uid() == id;
       }
     }
     match /restaurants/{rid} {
       allow read: if resource.data.status == 'active' || isOwner() || isMember(rid);
-      allow create, delete: if false;
+      allow create: if isOwner();
+      allow delete: if isOwner();
       allow update: if isOwner() || (isAdmin(rid) &&
         request.resource.data.diff(resource.data).affectedKeys()
           .hasOnly(['nameAr','nameEn','phone','whatsapp','address','descriptionAr','descriptionEn','logoUrl','coverUrl','workingHours','socials','deliveryFee','updatedAt']));
@@ -56,7 +65,7 @@ service cloud.firestore {
       }
       match /employees/{eid} {
         allow read: if isOwner() || isAdmin(rid) || (signedIn() && uid() == eid);
-        allow write: if false;
+        allow write: if isOwner() || isAdmin(rid);
       }
     }
     match /plans/{id} {
@@ -65,19 +74,25 @@ service cloud.firestore {
     }
     match /subscriptions/{id} {
       allow read: if isOwner() || (hasUser() && resource.data.restaurantId == userDoc().restaurantId);
-      allow write: if false;
+      allow write: if isOwner();
     }
     match /payments/{id} {
       allow read: if isOwner() || (hasUser() && resource.data.restaurantId == userDoc().restaurantId);
       allow create: if hasUser() && userDoc().role == 'RESTAURANT_ADMIN' &&
         request.resource.data.restaurantId == userDoc().restaurantId &&
         request.resource.data.status == 'PENDING';
-      allow update, delete: if false;
+      allow update: if isOwner();
+      allow delete: if isOwner();
     }
     match /orders/{id} {
       allow read: if isOwner() || (hasUser() && resource.data.restaurantId == userDoc().restaurantId);
-      allow create: if false;
-      allow update: if false;
+      allow create: if restaurantOrderable(request.resource.data.restaurantId) &&
+        request.resource.data.status == 'NEW' &&
+        request.resource.data.items.size() >= 1 && request.resource.data.items.size() <= 50 &&
+        request.resource.data.total == request.resource.data.subtotal + request.resource.data.deliveryFee &&
+        request.resource.data.customer.phone is string;
+      allow update: if isOwner() || (hasPerm(resource.data.restaurantId, 'manage_orders') &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','updatedAt']));
       allow delete: if isOwner();
     }
     match /notifications/{id} {
