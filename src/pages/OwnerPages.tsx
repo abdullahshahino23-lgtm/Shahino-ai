@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { Card, Empty, Field, Page, Stat, useAsync } from '../components/ui';
 import * as api from '../services/api';
 import type { Plan, Restaurant } from '../types';
@@ -7,15 +7,15 @@ export function OwnerDashboard() {
   const rests = useAsync(() => api.listRestaurants()); const subs = useAsync(() => api.listSubscriptions()); const pays = useAsync(() => api.listPayments()); const orders = useAsync(() => api.listOrders());
   const revenue = (pays.data ?? []).filter(p => p.status === 'APPROVED').reduce((s, p) => s + p.amount, 0);
   return <Page title="لوحة مالك المنصة"><div className="grid stats">
-    <Stat label="إجمالي المطاعم" value={rests.data?.length ?? 0} /><Stat label="المطاعم النشطة" value={(rests.data ?? []).filter(r => r.status === 'active').length} />
-    <Stat label="المطاعم الموقوفة" value={(rests.data ?? []).filter(r => r.status === 'suspended').length} /><Stat label="الاشتراكات النشطة" value={(subs.data ?? []).filter(s => s.status === 'ACTIVE').length} />
-    <Stat label="الاشتراكات المنتهية" value={(subs.data ?? []).filter(s => s.status === 'EXPIRED').length} /><Stat label="مدفوعات معلقة" value={(pays.data ?? []).filter(p => p.status === 'PENDING').length} />
-    <Stat label="الإيرادات المعتمدة" value={`${revenue} ر.س`} /><Stat label="إجمالي الطلبات" value={orders.data?.length ?? 0} /></div>
+    <Stat label="إجمالي المطاعم" value={rests.data?.length ?? 0} to="/owner/restaurants" /><Stat label="المطاعم النشطة" value={(rests.data ?? []).filter(r => r.status === 'active').length} to="/owner/restaurants?status=active" />
+    <Stat label="المطاعم الموقوفة" value={(rests.data ?? []).filter(r => r.status === 'suspended').length} to="/owner/restaurants?status=suspended" /><Stat label="الاشتراكات النشطة" value={(subs.data ?? []).filter(s => s.status === 'ACTIVE').length} to="/owner/subscriptions?status=ACTIVE" />
+    <Stat label="الاشتراكات المنتهية" value={(subs.data ?? []).filter(s => s.status === 'EXPIRED').length} to="/owner/subscriptions?status=EXPIRED" /><Stat label="مدفوعات معلقة" value={(pays.data ?? []).filter(p => p.status === 'PENDING').length} to="/owner/payments" />
+    <Stat label="الإيرادات المعتمدة" value={`${revenue} ر.س`} to="/owner/payments" /><Stat label="إجمالي الطلبات" value={orders.data?.length ?? 0} to="/owner/reports" /></div>
     <Card><h2>الإيرادات حسب الحالة</h2>{['PENDING','APPROVED','REJECTED'].map(st => { const v = (pays.data ?? []).filter(p => p.status === st).reduce((s, p) => s + p.amount, 0); return <div key={st} className="bar-row"><span>{st}</span><div className="bar"><i style={{ width: `${Math.min(100, v)}%` }} /></div><b>{v}</b></div>; })}</Card></Page>;
 }
 export function OwnerRestaurants() {
-  const { data, reload, error } = useAsync(() => api.listRestaurants()); const [q, setQ] = useState(''); const [form, setForm] = useState<Record<string, string>>({ country: 'SA' }); const [msg, setMsg] = useState('');
-  const list = useMemo(() => (data ?? []).filter(r => `${r.nameAr} ${r.nameEn} ${r.slug}`.includes(q)), [data, q]);
+  const { data, reload, error } = useAsync(() => api.listRestaurants()); const [q, setQ] = useState(''); const [form, setForm] = useState<Record<string, string>>({ country: 'SA' }); const [msg, setMsg] = useState(''); const [params] = useSearchParams(); const statusFilter = params.get('status');
+  const list = useMemo(() => (data ?? []).filter(r => (!statusFilter || r.status === statusFilter) && `${r.nameAr} ${r.nameEn} ${r.slug}`.includes(q)), [data, q, statusFilter]);
   const set = (k: string, v: string) => setForm(f => ({ ...f, [k]: v }));
   return <Page title="المطاعم">{error && <div className="alert">{error}</div>}{msg && <div className="alert ok">{msg}</div>}
     <Card><h2>إضافة مطعم ومديره</h2><form className="grid form" onSubmit={async e => { e.preventDefault(); await api.createRestaurantWithAdmin({ ...form, deliveryFee: Number(form.deliveryFee || 0) }); setMsg('تم إنشاء المطعم وحساب المدير.'); await reload(); }}>
@@ -48,9 +48,10 @@ export function OwnerPlans() {
     <div className="list">{(data ?? []).map((p: Plan) => <Card key={p.id}><div className="row between"><div><h3>{p.name}</h3><p>تأسيس {p.setupFee} · شهري {p.monthlyFee} · {p.durationDays} يوم</p><p className="muted">{p.features.join('، ')}</p></div><button className="btn" onClick={async () => { await api.savePlan({ id: p.id, archived: true, active: false }); await reload(); }}>أرشفة</button></div></Card>)}</div></Page>;
 }
 export function OwnerSubscriptions() {
-  const { data } = useAsync(() => api.listSubscriptions()); const rests = useAsync(() => api.listRestaurants());
+  const { data } = useAsync(() => api.listSubscriptions()); const rests = useAsync(() => api.listRestaurants()); const [params] = useSearchParams(); const statusFilter = params.get('status');
   const name = (id: string) => rests.data?.find(r => r.id === id)?.nameAr ?? id;
-  return <Page title="الاشتراكات">{(data ?? []).length === 0 ? <Empty text="لا توجد اشتراكات بعد." /> : <div className="list">{data!.map(s => <Card key={s.id}><h3>{name(s.restaurantId)}</h3><p>الحالة: {s.status}</p><p>البداية: {api.tsToDate(s.startAt)} · النهاية: {api.tsToDate(s.endAt)}</p></Card>)}</div>}</Page>;
+  const list = (data ?? []).filter(s => !statusFilter || s.status === statusFilter);
+  return <Page title="الاشتراكات">{list.length === 0 ? <Empty text="لا توجد اشتراكات بعد." /> : <div className="list">{list.map(s => <Card key={s.id}><h3>{name(s.restaurantId)}</h3><p>الحالة: {s.status}</p><p>البداية: {api.tsToDate(s.startAt)} · النهاية: {api.tsToDate(s.endAt)}</p></Card>)}</div>}</Page>;
 }
 export function OwnerPayments() {
   const { data, reload } = useAsync(() => api.listPayments()); const rests = useAsync(() => api.listRestaurants()); const [reason, setReason] = useState('');
