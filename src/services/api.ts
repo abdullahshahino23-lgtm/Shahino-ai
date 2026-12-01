@@ -76,7 +76,10 @@ export async function uploadImage(_path: string, file: File): Promise<string> {
   canvas.getContext('2d')!.drawImage(bmp, 0, 0, canvas.width, canvas.height);
   return canvas.toDataURL('image/jpeg', 0.8);
 }
-export async function listPlans(): Promise<Plan[]> { const s = await getDocs(collection(db, 'plans')); return s.docs.map(d => ({ id: d.id, ...(d.data() as Omit<Plan,'id'>) })); }
+export async function listPlans(): Promise<Plan[]> {
+  try { const s = await getDocs(collection(db, 'plans')); return s.docs.map(d => ({ id: d.id, ...(d.data() as Omit<Plan,'id'>) })); }
+  catch { const s = await getDocs(query(collection(db, 'plans'), where('active', '==', true))); return s.docs.map(d => ({ id: d.id, ...(d.data() as Omit<Plan,'id'>) })); }
+}
 export async function savePlan(p: Partial<Plan> & { id?: string }) {
   if (p.id) await updateDoc(doc(db, 'plans', p.id), { ...p, ...stamp() });
   else await addDoc(collection(db, 'plans'), { ...p, createdAt: serverTimestamp(), ...stamp() });
