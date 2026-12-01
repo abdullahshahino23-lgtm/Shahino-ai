@@ -1,0 +1,13 @@
+node_modules
+dist
+.env
+.env.local
+.firebase
+*.log
+android/app/build
+functions/lib
+functions/node_modules
+service-account*.json
+.gradle-home
+.tmp
+gradle-build.log

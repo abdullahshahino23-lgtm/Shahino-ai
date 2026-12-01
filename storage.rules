@@ -1,0 +1,26 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    function signedIn() { return request.auth != null; }
+    function userData() { return firestore.get(/databases/(default)/documents/users/$(request.auth.uid)).data; }
+    function isOwner() { return signedIn() && (request.auth.token.role == 'OWNER' ||
+      firestore.exists(/databases/(default)/documents/platformAdmins/$(request.auth.uid))); }
+    function isAdmin(rid) { return signedIn() && userData().role == 'RESTAURANT_ADMIN' && userData().restaurantId == rid && userData().disabled != true; }
+    function canProducts(rid) { return isAdmin(rid) || (signedIn() && userData().restaurantId == rid && 'manage_products' in userData().permissions); }
+    function okImage() { return request.resource.size < 5 * 1024 * 1024 && request.resource.contentType.matches('image/.*'); }
+    function okReceipt() { return request.resource.size < 8 * 1024 * 1024 &&
+      (request.resource.contentType.matches('image/.*') || request.resource.contentType == 'application/pdf'); }
+    match /restaurants/{rid}/{allPaths=**} {
+      allow read: if true;
+      allow write: if (isOwner() || canProducts(rid)) && okImage();
+    }
+    match /payments/{rid}/{allPaths=**} {
+      allow read: if isOwner() || isAdmin(rid);
+      allow write: if isAdmin(rid) && okReceipt();
+    }
+    match /platform/{allPaths=**} {
+      allow read: if true;
+      allow write: if isOwner() && okImage();
+    }
+  }
+}
