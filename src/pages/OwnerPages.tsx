@@ -2,7 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { Card, Empty, Field, Page, Stat, useAsync } from '../components/ui';
 import * as api from '../services/api';
-import type { Plan, Restaurant } from '../types';
+import type { Category, Plan, Product, Restaurant } from '../types';
 export function OwnerDashboard() {
   const rests = useAsync(() => api.listRestaurants()); const subs = useAsync(() => api.listSubscriptions()); const pays = useAsync(() => api.listPayments()); const orders = useAsync(() => api.listOrders());
   const revenue = (pays.data ?? []).filter(p => p.status === 'APPROVED').reduce((s, p) => s + p.amount, 0);
@@ -26,13 +26,15 @@ export function OwnerRestaurants() {
       <Field label="بريد مدير المطعم"><input type="email" required onChange={e => set('adminEmail', e.target.value)} /></Field><Field label="كلمة مرور المدير"><input type="password" required minLength={8} onChange={e => set('adminPassword', e.target.value)} /></Field>
       <Field label="اسم المدير"><input onChange={e => set('adminName', e.target.value)} /></Field><button className="btn gold" type="submit">إنشاء المطعم</button></form></Card>
     <Field label="بحث"><input value={q} onChange={e => setQ(e.target.value)} /></Field>
-    {list.length === 0 ? <Empty text="لا توجد مطاعم مطابقة." /> : <div className="list">{list.map((r: Restaurant) => <Card key={r.id}><div className="row between"><div><h3>{r.nameAr}</h3><p className="muted">/menu/{r.slug} · {r.status} · {r.subscriptionStatus ?? 'PENDING'}</p></div><div className="row"><Link className="btn" to={`/owner/restaurants/${r.id}`}>التفاصيل</Link><button className="btn" onClick={async () => { await api.setRestaurantStatus(r.id, r.status === 'active' ? 'suspended' : 'active'); await reload(); }}>{r.status === 'active' ? 'إيقاف' : 'تفعيل'}</button></div></div></Card>)}</div>}</Page>;
+    {list.length === 0 ? <Empty text="لا توجد مطاعم مطابقة." /> : <div className="list">{list.map((r: Restaurant) => <Card key={r.id}><div className="row between"><div><h3><Link to={`/menu/${r.slug}`}>{r.nameAr}</Link></h3><p className="muted">/menu/{r.slug} · {r.status} · {r.subscriptionStatus ?? 'PENDING'}</p></div><div className="row"><Link className="btn gold" to={`/menu/${r.slug}`}>عرض المنيو</Link><Link className="btn" to={`/owner/restaurants/${r.id}`}>التفاصيل</Link><button className="btn" onClick={async () => { await api.setRestaurantStatus(r.id, r.status === 'active' ? 'suspended' : 'active'); await reload(); }}>{r.status === 'active' ? 'إيقاف' : 'تفعيل'}</button></div></div></Card>)}</div>}</Page>;
 }
 export function OwnerRestaurantDetail() {
   const { id = '' } = useParams(); const { data } = useAsync(() => api.getRestaurant(id), [id]); const branches = useAsync(() => api.listBranches(id), [id]); const users = useAsync(() => api.listUsers());
+  const categories = useAsync(() => api.listSub<Category>(id, 'categories'), [id]); const products = useAsync(() => api.listSub<Product>(id, 'products'), [id]);
   if (!data) return <Page title="تفاصيل المطعم"><Empty text="جارٍ التحميل أو المطعم غير موجود." /></Page>;
   const manager = (users.data ?? []).find(u => u.restaurantId === id && u.role === 'RESTAURANT_ADMIN');
-  return <Page title={data.nameAr}><Card><p>الرابط: /menu/{data.slug}</p><p>الحالة: {data.status}</p><p>المدير: {manager?.email ?? '—'}</p><p>الهاتف: {data.phone} · WhatsApp: {data.whatsapp}</p><p>العنوان: {data.address}</p></Card>
+  return <Page title={data.nameAr} actions={<Link className="btn gold" to={`/menu/${data.slug}`}>عرض المنيو</Link>}><Card><p>الرابط: /menu/{data.slug}</p><p>الحالة: {data.status}</p><p>المدير: {manager?.email ?? '—'}</p><p>الهاتف: {data.phone} · WhatsApp: {data.whatsapp}</p><p>العنوان: {data.address}</p></Card>
+    <Card><h2>المنيو</h2>{(categories.data ?? []).length === 0 ? <Empty text="لا توجد أقسام بعد." /> : categories.data!.map(c => <div key={c.id}><h3>{c.nameAr}</h3>{(products.data ?? []).filter(p => p.categoryId === c.id).map(p => <p key={p.id}>{p.nameAr} — {p.price} {data.currency}{p.available ? '' : ' · غير متاح'}</p>)}</div>)}</Card>
     <Card><h2>الفروع</h2>{(branches.data ?? []).length === 0 ? <Empty text="لا توجد فروع." /> : branches.data!.map(b => <p key={b.id}>{b.name} — {b.address}</p>)}</Card></Page>;
 }
 export function OwnerPlans() {
